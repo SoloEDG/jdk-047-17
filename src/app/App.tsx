@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Performance, Grid, BandDocument } from '../shared/types';
 import { frameDocument } from '../shared/copy';
 import { gridHash } from '../shared/grid';
@@ -8,6 +8,7 @@ import type { PatternName } from '../features/grid';
 import { MappingPanel, createAudioEngine, mapEvents } from '../features/mapping';
 import { RhythmPanel, gateNotes, stepDuration } from '../features/rhythm';
 import { RecordingPanel, appendFrame, createTake, exportPerformance, MAX_FRAMES } from '../features/recording';
+import { StagePanel, defaultStageSpec, getStage } from '../features/stage';
 import { useBand } from './useBand';
 import { useArchive } from './useArchive';
 import { useTransport } from './useTransport';
@@ -45,7 +46,8 @@ export function App() {
     archive.setStatus('重放结束，已回到演出前的工作区。');
   }
   function publish(document: BandDocument, input: Grid, generation: number) {
-    const output = evolve(input, document.size, document.rule);
+    const neighbor = document.rule.boundary === 'glued' && document.stage ? getStage(document.size, document.stage).neighbor : null;
+    const output = evolve(input, document.size, document.rule, neighbor);
     const notes = gateNotes(mapEvents(output.events, document.voices, document.size), document.rhythm, generation);
     band.updateGrid(output.grid, generation + 1);
     band.setEvents(output.events);
@@ -106,7 +108,8 @@ export function App() {
   }
   function paint(from: number, to: number, value: number) {
     const document = band.current.current.document;
-    const grid = paintLine(band.current.current.grid, document.size, from, to, value);
+    const neighbor = document.rule.boundary === 'glued' && document.stage ? getStage(document.size, document.stage).neighbor : null;
+    const grid = paintLine(band.current.current.grid, document.size, from, to, value, neighbor);
     band.updateGrid(grid);
     if (band.current.current.generation === 0) band.updateDocument({ ...document, seed: [...grid] });
   }
@@ -115,6 +118,11 @@ export function App() {
     replay.current = { take: selected, index: 0, saved: structuredClone(band.current.current) };
     setReplaying(true); setReplayIndex(0); transport.start();
   }
+  const stageView = useMemo(() => {
+    const document = band.document;
+    if (document.rule.boundary !== 'glued' || !document.stage) return null;
+    return { spec: document.stage, compiled: getStage(document.size, document.stage) };
+  }, [band.document]);
   return <main>
     <header className="page-header"><div className="brand-mark" aria-hidden="true"><span/><span/><span/><span/></div><div className="brand"><span className="eyebrow">CELLULAR BAND</span><h1>细胞自动机乐队</h1></div><p>让规则生长，让变化发声。</p><span className="studio-label">演奏工作台</span></header>
     <TransportBar running={transport.running} replaying={replaying} generation={band.generation} sound={sound} busy={busy} onPlay={() => { void play(); }} onStep={() => { tick(); }} onReset={reset} onSound={() => {
@@ -124,7 +132,14 @@ export function App() {
       if (!next) { audible.current = false; engine.current?.stop(); }
       else { void enableSound().then(ok => { if (soundRef.current) audible.current = ok; }); }
     }}/>
-    <div className="workspace"><GridPanel grid={band.grid} size={band.document.size} generation={band.generation} events={band.events} disabled={replaying} onPaint={paint} onPattern={pattern}/><aside><RulesPanel rule={band.document.rule} disabled={replaying} onChange={rule => band.updateDocument({ ...band.current.current.document, rule })}/><MappingPanel voices={band.document.voices} notes={band.notes} disabled={replaying} onChange={voices => band.updateDocument({ ...band.current.current.document, voices })}/></aside></div>
+    <div className="workspace"><GridPanel grid={band.grid} size={band.document.size} generation={band.generation} events={band.events} disabled={replaying} stage={stageView} onPaint={paint} onPattern={pattern}/><aside><RulesPanel rule={band.document.rule} disabled={replaying} onChange={rule => {
+      const document = band.current.current.document;
+      const stage = rule.boundary === 'glued' ? (document.stage ?? defaultStageSpec(document.size)) : document.stage;
+      band.updateDocument({ ...document, rule, stage });
+    }}/>{stageView && band.document.stage && <StagePanel key={JSON.stringify(band.document.stage)} size={band.document.size} spec={band.document.stage} disabled={replaying} onConfirm={stage => {
+      const document = band.current.current.document;
+      band.updateDocument({ ...document, rule: { ...document.rule, boundary: 'glued' }, stage });
+    }}/>}<MappingPanel voices={band.document.voices} notes={band.notes} disabled={replaying} onChange={voices => band.updateDocument({ ...band.current.current.document, voices })}/></aside></div>
     <RhythmPanel rhythm={band.document.rhythm} voices={band.document.voices} generation={band.generation} disabled={replaying} onChange={rhythm => band.updateDocument({ ...band.current.current.document, rhythm })}/>
     <RecordingPanel takes={archive.takes} recording={recording} frameCount={frameCount} replaying={replaying} replayIndex={replayIndex} status={archive.status} onRecord={() => {
       if (take.current) finishRecording();

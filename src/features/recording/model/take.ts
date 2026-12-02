@@ -7,6 +7,8 @@ export function createTake(size: number): Performance {
 export function appendFrame(take: Performance, document: BandDocument, input: Grid, generation: number, output: Grid): Performance {
   if (take.frames.length >= MAX_FRAMES) return take;
   return { ...take, frames: [...take.frames, {
-    generation, input: [...input], rule: structuredClone(document.rule), voices: structuredClone(document.voices), rhythm: structuredClone(document.rhythm), outputHash: gridHash(output),
+    generation, input: [...input], rule: structuredClone(document.rule),
+    stage: document.rule.boundary === 'glued' && document.stage ? structuredClone(document.stage) : null,
+    voices: structuredClone(document.voices), rhythm: structuredClone(document.rhythm), outputHash: gridHash(output),
   }] };
 }

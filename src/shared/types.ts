@@ -1,6 +1,10 @@
 export type Grid = number[];
-export type Boundary = 'wrap' | 'wall';
+export type Boundary = 'wrap' | 'wall' | 'glued';
 export interface Rule { birth: number[]; survive: number[]; boundary: Boundary }
+export type Side = 'N' | 'E' | 'S' | 'W';
+export interface EdgeSegment { id: string; side: Side; offset: number; length: number }
+export interface Seam { a: string; b: string; flip: boolean }
+export interface StageSpec { segments: EdgeSegment[]; seams: Seam[] }
 export type Instrument = 'bell' | 'pluck' | 'bass' | 'drum';
 export type EventKind = 'birth' | 'death';
 export interface CellEvent { index: number; x: number; y: number; kind: EventKind }
@@ -17,6 +21,7 @@ export interface BandDocument {
   size: number;
   seed: Grid;
   rule: Rule;
+  stage: StageSpec | null;
   voices: Voice[];
   rhythm: Rhythm;
 }
@@ -34,6 +39,7 @@ export interface PerformanceFrame {
   generation: number;
   input: Grid;
   rule: Rule;
+  stage?: StageSpec | null;
   voices: Voice[];
   rhythm: Rhythm;
   outputHash: string;

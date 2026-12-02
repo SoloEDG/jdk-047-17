@@ -1,16 +1,33 @@
-import type { Performance } from '../../../shared/types';
+import type { Performance, StageSpec } from '../../../shared/types';
+import { specProblems } from '../../stage/model/spec';
+import { compileStage } from '../../stage/lib/compile';
 const object = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const integer = (value: unknown, low: number, high: number) => typeof value === 'number' && Number.isInteger(value) && value >= low && value <= high;
 const finite = (value: unknown, low: number, high: number) => typeof value === 'number' && Number.isFinite(value) && value >= low && value <= high;
 function counts(value: unknown): boolean {
   return Array.isArray(value) && value.length <= 9 && value.every(n => integer(n, 0, 8)) && new Set(value).size === value.length;
 }
+/** 舞台接缝：结构铺满四边、配对等长，且编译后无任何冲突。 */
+function validStage(value: unknown, size: number): value is StageSpec {
+  if (!object(value) || !Array.isArray(value.segments) || !Array.isArray(value.seams)) return false;
+  if (value.segments.length < 4 || value.segments.length > 8 || value.seams.length > 8) return false;
+  for (const segment of value.segments) {
+    if (!object(segment) || typeof segment.id !== 'string' || segment.id.length === 0 || segment.id.length > 12 || !['N', 'E', 'S', 'W'].includes(String(segment.side)) || !integer(segment.offset, 0, size - 1) || !integer(segment.length, 1, size)) return false;
+  }
+  for (const seam of value.seams) {
+    if (!object(seam) || typeof seam.a !== 'string' || typeof seam.b !== 'string' || typeof seam.flip !== 'boolean') return false;
+  }
+  const spec = value as unknown as StageSpec;
+  if (specProblems(spec, size).length > 0) return false;
+  return compileStage(size, spec).conflicts.length === 0;
+}
 export function validatePerformance(value: unknown): asserts value is Performance {
   if (!object(value) || value.version !== 1 || value.size !== 24 || typeof value.id !== 'string' || value.id.length > 100 || !value.id || typeof value.name !== 'string' || value.name.length > 100 || typeof value.created !== 'string' || !Number.isFinite(Date.parse(value.created)) || !Array.isArray(value.frames) || value.frames.length < 1 || value.frames.length > 512) throw new Error('演出文件的版本、尺寸或帧数不受支持');
   for (const frame of value.frames) {
     if (!object(frame) || !integer(frame.generation, 0, Number.MAX_SAFE_INTEGER) || !Array.isArray(frame.input) || frame.input.length !== 576 || !frame.input.every(n => n === 0 || n === 1) || typeof frame.outputHash !== 'string' || !/^[a-f0-9]{8}$/.test(frame.outputHash)) throw new Error('演出包含损坏的网格或校验值');
     const rule = frame.rule;
-    if (!object(rule) || !counts(rule.birth) || !counts(rule.survive) || !['wrap', 'wall'].includes(String(rule.boundary))) throw new Error('演出包含非法演化规则');
+    if (!object(rule) || !counts(rule.birth) || !counts(rule.survive) || !['wrap', 'wall', 'glued'].includes(String(rule.boundary))) throw new Error('演出包含非法演化规则');
+    if (rule.boundary === 'glued' && !validStage(frame.stage, 24)) throw new Error('演出包含非法舞台接缝');
     if (!Array.isArray(frame.voices) || frame.voices.length !== 4) throw new Error('演出必须包含四个声部');
     for (const voice of frame.voices) {
       if (!object(voice) || typeof voice.name !== 'string' || voice.name.length > 20 || !['bell', 'pluck', 'bass', 'drum'].includes(String(voice.birth)) || !['bell', 'pluck', 'bass', 'drum'].includes(String(voice.death)) || !integer(voice.root, 24, 84) || !finite(voice.gain, 0, 1) || typeof voice.muted !== 'boolean') throw new Error('演出包含非法声部');

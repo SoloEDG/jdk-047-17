@@ -7,6 +7,7 @@ export function frameDocument(frame: PerformanceFrame, size: number): BandDocume
     size,
     seed: [...frame.input],
     rule: structuredClone(frame.rule),
+    stage: frame.stage ? structuredClone(frame.stage) : null,
     voices: structuredClone(frame.voices),
     rhythm: structuredClone(frame.rhythm),
   };

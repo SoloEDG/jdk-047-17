@@ -6,7 +6,7 @@ import { makePattern } from '../features/grid';
 import { defaultVoices } from '../features/mapping';
 import { defaultRhythm } from '../features/rhythm';
 function initialDocument(): BandDocument {
-  return { size: 24, seed: makePattern('garden', 24), rule: structuredClone(defaultRule), voices: structuredClone(defaultVoices), rhythm: defaultRhythm() };
+  return { size: 24, seed: makePattern('garden', 24), rule: structuredClone(defaultRule), stage: null, voices: structuredClone(defaultVoices), rhythm: defaultRhythm() };
 }
 export function useBand() {
   const [document, setDocument] = useState(initialDocument);
